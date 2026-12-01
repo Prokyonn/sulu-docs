@@ -19,7 +19,8 @@ managing the entities follow some rules. If you provide such an API, Sulu comes 
 views and components that cover a lot of different use cases. Furthermore, once you have reached the limits of the
 existing components, Sulu provides various extension points of different granularity allowing you to hook into most
 areas of the system using custom JavaScript code. A description of the JavaScript views, services and components of
-the administration interface frontend and its extension points is available in the `Sulu Javascript Docs`_.
+the administration interface frontend and its extension points is available in the `Sulu Javascript Docs`_. This
+includes the options which the views accept.
 
 As stated above, the frontend components coming with Sulu expect that your APIs deliver the data for the administration
 interface to match a certain standard. These standards affect the data for the list and form views that will be used to
@@ -787,6 +788,74 @@ edit icon in the list or if you click the add button in the toolbar:
 
 .. figure:: ../img/extend-admin-form.jpg
 
+Open forms in an overlay
+------------------------
+
+Available since Sulu 3.1. Instead of navigating to another page, a list can open the add and edit views in an overlay,
+so the user stays in the list. The overlay renders complete views, e.g. a ``ResourceTabs`` view with its tabs, toolbar
+and locale switch. This is the difference to the ``FormOverlayList`` view, which renders a single form in an overlay.
+
+.. note::
+
+    The view overlay is experimental. The ``ViewOverlayListViewBuilder`` is marked as ``@experimental``, so it can
+    change at any time and is not covered by the :doc:`BC promise <../developer/bc-promise>`.
+
+Only the list view of the ``Admin`` class changes. It is created with ``createViewOverlayListViewBuilder``, and the
+``setAddOverlayView`` and ``setEditOverlayView`` calls take the place of ``setAddView`` and ``setEditView``:
+
+.. code-block:: php
+
+    $listView = $this->viewBuilderFactory->createViewOverlayListViewBuilder(static::EVENT_LIST_VIEW, '/events')
+        ->setResourceKey(Event::RESOURCE_KEY)
+        ->setListKey('events')
+        ->addListAdapters(['table'])
+        ->setAddOverlayView(static::EVENT_ADD_FORM_VIEW)
+        ->setEditOverlayView(static::EVENT_EDIT_FORM_VIEW)
+        ->setOverlaySize('large')
+        ->addToolbarActions([new ToolbarAction('sulu_admin.add'), new ToolbarAction('sulu_admin.delete')]);
+
+    $viewCollection->add($listView);
+
+The add and edit views stay as they are. The overlay opens them with a router of its own, the add view with the
+``locale`` of the list and the ``parentId`` in a tree list, the edit view with the ``id`` of the item and the
+``locale``. If the views are localized, the list has to be localized too.
+
+The views get no other attributes of the page by default. A view whose path needs more, e.g. the id of a parent
+resource, gets them with ``addRouterAttributesToOverlayFormRequest``. The key is the attribute of the list, the value
+the name of the attribute in the add and edit view:
+
+.. code-block:: php
+
+    $variantListView = $this->viewBuilderFactory->createViewOverlayListViewBuilder('app.product.edit_tabs.variants', '/variants')
+        ->addRouterAttributesToListRequest(['id' => 'parentId'])
+        ->addRouterAttributesToOverlayFormRequest(['id' => 'productId'])
+        ->setEditOverlayView('app.variant.edit_tabs');
+
+    $variantFormView = $this->viewBuilderFactory->createFormViewBuilder('app.variant.edit_tabs.details', '/details')
+        ->setResourceKey('product_variants')
+        ->addRouterAttributesToFormRequest(['productId' => 'parentId'])
+        ->setParent('app.variant.edit_tabs');
+
+Here the list lives in the edit view of a product, so its ``id`` is the product. The edit view of a variant receives
+it as ``productId`` and sends it to the server as ``parentId`` with every request of its form.
+
+While the overlay is open, it behaves as follows:
+
+- The URL and the toolbar of the page do not change, the overlay shows the toolbar of its view.
+- Saving keeps the overlay open. After creating an item, the add view continues to its edit view (``setEditView``)
+  inside the overlay.
+- Closing the overlay reloads the list. If the form has unsaved changes, the user is asked first.
+- Deleting the item closes the overlay. This relies on the ``backView`` of the edit view, which is set in
+  `Configure form views`_.
+- Switching the locale in the overlay does not change the locale of the list.
+- The overlay has no back button and no sidebar, therefore a preview is not possible.
+
+``setOverlaySize`` accepts ``small``, which is the default, and ``large``. ``setAddOverlayTitle`` and
+``setEditOverlayTitle`` name the overlay for screen readers, no visible title is shown. Further options are described
+in the `ViewOverlayList Javascript Docs`_.
+
+.. figure:: ../img/extend-admin-view-overlay.jpg
+
 Selection field type
 --------------------
 
@@ -944,6 +1013,7 @@ the parent then the ``/config/forms/event_details.xml`` would look like this:
 .. _Symfony Configuration: https://symfony.com/doc/current/configuration.html
 .. _Sulu workshop: https://github.com/sulu/sulu-workshop
 .. _Sulu Demo repository: https://github.com/sulu/sulu-demo/pulls?q=is%3Aopen+is%3Apr+label%3AExample
-.. _Sulu Javascript Docs: https://jsdocs.sulu.io/
+.. _Sulu Javascript Docs: https://jsdocs.sulu.io/3.x/
+.. _ViewOverlayList Javascript Docs: https://jsdocs.sulu.io/3.x/#!/ViewOverlayList
 .. _FOSJsRoutingBundle: https://github.com/FriendsOfSymfony/FOSJsRoutingBundle/blob/master/Resources/doc/usage.rst
 .. _Sulu Workshops: https://github.com/sulu/sulu-workshop/pulls
